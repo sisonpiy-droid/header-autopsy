@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Header Autopsy — who actually sent this email</title>
+<style>
+  :root{
+    --ink:#1a1a1a; --paper:#fbf9f5; --rule:#d8d3c9; --muted:#6b6560;
+    --high:#a83a1c; --med:#8a6a12; --low:#3d5a4a; --chip:#f0ece4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1000px;margin:0 auto;padding:48px 24px 80px}
+  header{border-bottom:1px solid var(--rule);padding-bottom:18px;margin-bottom:28px}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:38px;margin:0 0 8px;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:15px;max-width:62ch}
+  h2{font-family:Georgia,serif;font-weight:400;font-size:22px;margin:34px 0 10px}
+  textarea{width:100%;height:190px;padding:14px;border:1px solid var(--rule);background:#fff;
+    font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical;border-radius:2px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  button{font:inherit;padding:9px 16px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);
+    cursor:pointer;border-radius:2px}
+  button.ghost{background:transparent;color:var(--ink);border-color:var(--rule)}
+  button:hover{opacity:.88}
+  .samples{color:var(--muted);font-size:13px;margin-top:14px}
+  .samples button{font-size:13px;padding:5px 10px;background:transparent;color:var(--ink);border-color:var(--rule)}
+  #out{margin-top:36px}
+  .verdict{border:1px solid var(--rule);border-left:5px solid var(--muted);padding:18px 20px;background:#fff}
+  .verdict.high{border-left-color:var(--high)} .verdict.med{border-left-color:var(--med)} .verdict.low{border-left-color:var(--low)}
+  .band{font-family:Georgia,serif;font-size:24px;margin:0 0 6px}
+  .score{font-size:13px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+  .reason{margin:10px 0 0;font-size:15px}
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--rule);margin-top:18px;background:#fff}
+  .compare>div{padding:14px 16px}
+  .compare>div+div{border-left:1px solid var(--rule)}
+  .compare .k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .compare .v{font:15px ui-monospace,Menlo,Consolas,monospace;word-break:break-all;white-space:pre-line}
+  ul.findings{list-style:none;padding:0;margin:14px 0 0}
+  ul.findings li{border-bottom:1px solid var(--rule);padding:12px 0}
+  .chip{display:inline-block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+    padding:2px 7px;border-radius:2px;margin-right:8px;vertical-align:2px;background:var(--chip);color:var(--muted)}
+  .chip.high{background:#f6e3dc;color:var(--high)} .chip.med{background:#f4ecd8;color:var(--med)} .chip.low{background:#e6ece7;color:var(--low)}
+  .ftitle{font-weight:600}
+  .fdetail{color:#3a3632;margin-top:3px}
+  table{border-collapse:collapse;width:100%;margin-top:12px;font-size:13px;background:#fff}
+  td,th{border-bottom:1px solid var(--rule);padding:7px 10px;text-align:left;vertical-align:top}
+  th{font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  td.mono{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+  .hops{list-style:none;padding:0;margin:12px 0 0}
+  .hops li{border-left:2px solid var(--rule);padding:6px 0 6px 14px;font-size:13px}
+  .hops .t{color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+  .note{border-top:1px solid var(--rule);margin-top:40px;padding-top:16px;color:var(--muted);font-size:13px;max-width:75ch}
+  .hidden{display:none}
+  @media (max-width:640px){.compare{grid-template-columns:1fr}.compare>div+div{border-left:0;border-top:1px solid var(--rule)}h1{font-size:30px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Header Autopsy</h1>
+  <div class="sub">Paste the raw headers of a suspicious email. This reads what your mail provider already decided — SPF, DKIM, DMARC — and then checks the thing those results do not tell you: whether the domain that was authenticated is the domain you are actually looking at.</div>
+</header>
+
+<label for="raw" style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Raw headers</label>
+<textarea id="raw" spellcheck="false" placeholder="From: &quot;HDFC Bank&quot; &lt;alerts@hdfcbank-secure.top&gt;&#10;Reply-To: recover@mail-relay.xyz&#10;Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=mail-relay.xyz; dkim=pass header.d=mail-relay.xyz; dmarc=fail header.from=hdfcbank-secure.top&#10;Received: from unknown (185.62.190.14) by mx.example.net ..."></textarea>
+<div class="row">
+  <button id="go">Analyse headers</button>
+  <button class="ghost" id="clear">Clear</button>
+</div>
+<div class="samples">Or load a sample:
+  <button data-sample="spoof">display-name spoof</button>
+  <button data-sample="lookalike">lookalike domain</button>
+  <button data-sample="clean">genuine bank mail</button>
+</div>
+
+<div id="out"></div>
+
+<div class="note">
+  <strong>What this does and does not do.</strong> It does not re-run SPF or DKIM — those need DNS and the original message body, so it reads the Authentication-Results your receiving server already wrote. Its job is narrower and, for a reader, more useful: it compares the visible sender against the identity that actually passed, and reports where they diverge. Everything runs in this page; no header you paste leaves your browser.
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var BRANDS = [
+  {name:"HDFC Bank", keys:["hdfc"], domains:["hdfcbank.com","hdfc.com","hdfcbank.net"]},
+  {name:"SBI", keys:["sbi","state bank"], domains:["sbi.co.in","onlinesbi.com","sbicard.com","sbiyono.in"]},
+  {name:"ICICI Bank", keys:["icici"], domains:["icicibank.com","icicibank.co.in"]},
+  {name:"Axis Bank", keys:["axis bank","axis"], domains:["axisbank.com","axisbank.co.in"]},
+  {name:"Kotak", keys:["kotak"], domains:["kotak.com","kotakbank.com"]},
+  {name:"Paytm", keys:["paytm"], domains:["paytm.com","paytmbank.com","paytm.in"]},
+  {name:"Amazon", keys:["amazon"], domains:["amazon.in","amazon.com","amazon.co.uk","amazonpay.in"]},
+  {name:"Flipkart", keys:["flipkart"], domains:["flipkart.com","fkrt.it"]},
+  {name:"Netflix", keys:["netflix"], domains:["netflix.com","mailer.netflix.com"]},
+  {name:"Microsoft", keys:["microsoft","office 365","outlook"], domains:["microsoft.com","office.com","microsoftonline.com","outlook.com"]},
+  {name:"Google", keys:["google","gmail"], domains:["google.com","gmail.com","accounts.google.com"]},
+  {name:"Apple", keys:["apple","icloud"], domains:["apple.com","icloud.com","email.apple.com"]},
+  {name:"IRCTC", keys:["irctc"], domains:["irctc.co.in","irctc.com"]},
+  {name:"India Post", keys:["india post"], domains:["indiapost.gov.in"]},
+  {name:"LIC", keys:["lic of india","lic"], domains:["licindia.in"]},
+  {name:"EPFO", keys:["epfo","provident fund"], domains:["epfindia.gov.in"]},
+  {name:"Income Tax Dept", keys:["income tax"], domains:["incometax.gov.in","incometaxindia.gov.in"]},
+  {name:"Airtel", keys:["airtel"], domains:["airtel.in","airtel.com"]},
+  {name:"Jio", keys:["jio","reliance"], domains:["jio.com","ril.com","reliance.com"]},
+  {name:"Vodafone Idea", keys:["vodafone","vi "], domains:["vodafone.in","myvi.in","vodafoneidea.com"]},
+  {name:"FedEx", keys:["fedex"], domains:["fedex.com"]},
+  {name:"DHL", keys:["dhl"], domains:["dhl.com"]}
+];
+
+var SAMPLES = {
+spoof: [
+"Return-Path: <bounce@mail-relay.xyz>",
+"Received: from mail-relay.xyz (mail-relay.xyz [185.62.190.14])",
+"  by mx.example.net (Postfix) with ESMTPS id 4Xy2",
+"  for <piyush@example.com>; Thu, 31 Dec 2026 09:14:02 +0530 (IST)",
+"Authentication-Results: mx.example.net;",
+"  spf=pass smtp.mailfrom=mail-relay.xyz;",
+"  dkim=pass header.d=mail-relay.xyz header.s=s1;",
+"  dmarc=fail (p=reject sp=reject) header.from=hdfcbank-alerts.top",
+"From: \"HDFC Bank Alerts\" <alerts@hdfcbank-alerts.top>",
+"Reply-To: \"HDFC Support\" <recover.account@mail-relay.xyz>",
+"Subject: Your account will be suspended in 24 hours — verify now",
+"Date: Thu, 31 Dec 2026 09:13:58 +0530",
+"Message-ID: <20261231041358.7f2a@mail-relay.xyz>",
+"MIME-Version: 1.0",
+"Content-Type: text/html; charset=utf-8"
+].join("\r\n"),
+lookalike: [
+"Return-Path: <news@amaz0n-offers.shop>",
+"Received: from amaz0n-offers.shop (unknown [45.132.8.77])",
+"  by mx.example.net (Postfix) with ESMTP id 91Ac",
+"  for <piyush@example.com>; Wed, 30 Dec 2026 22:41:19 +0530 (IST)",
+"Authentication-Results: mx.example.net;",
+"  spf=pass smtp.mailfrom=amaz0n-offers.shop;",
+"  dkim=pass header.d=amaz0n-offers.shop;",
+"  dmarc=pass header.from=amaz0n-offers.shop",
+"From: \"Amazon India\" <offers@amaz0n-offers.shop>",
+"Subject: Claim your refund of Rs 4,999 before midnight",
+"Date: Wed, 30 Dec 2026 22:41:11 +0530",
+"Message-ID: <9f21@amaz0n-offers.shop>"
+].join("\r\n"),
+clean: [
+"Return-Path: <bounce-1042@hdfcbank.com>",
+"Received: from mx1.hdfcbank.com (mx1.hdfcbank.com [203.0.113.24])",
+"  by mx.example.net (Postfix) with ESMTPS id 77Kd",
+"  for <piyush@example.com>; Thu, 31 Dec 2026 08:02:44 +0530 (IST)",
+"Authentication-Results: mx.example.net;",
+"  spf=pass smtp.mailfrom=bounce-1042@hdfcbank.com;",
+"  dkim=pass header.d=hdfcbank.com header.s=selector1;",
+"  dmarc=pass header.from=hdfcbank.com",
+"From: \"HDFC Bank\" <alerts@hdfcbank.com>",
+"Reply-To: <no-reply@hdfcbank.com>",
+"Subject: Statement for December 2026 is ready",
+"Date: Thu, 31 Dec 2026 08:02:39 +0530",
+"Message-ID: <20261231023239.a91@hdfcbank.com>"
+].join("\r\n")
+};
+
+function unfold(text){
+  return text.replace(/\r\n/g,"\n").replace(/\n[ \t]+/g," ");
+}
+function parseHeaders(text){
+  var lines = unfold(text).split("\n");
+  var out = [], cur = null, blocks = 0;
+  for (var i=0;i<lines.length;i++){
+    var line = lines[i];
+    if (!line.trim()){ if(cur){out.push(cur);cur=null;} blocks++; continue; }
+    var m = line.match(/^([A-Za-z0-9\-]+):\s*(.*)$/);
+    if (m){ cur = {name:m[1].toLowerCase(), raw:m[1], value:m[2].trim()}; out.push(cur); }
+  }
+  return out;
+}
+function all(h, name){ return h.filter(function(x){return x.name===name;}).map(function(x){return x.value;}); }
+function first(h, name){ var a=all(h,name); return a.length?a[0]:""; }
+
+function domainOf(addr){
+  if(!addr) return "";
+  var m = addr.match(/@([^\s>;,]+)/);
+  if (m) return m[1].toLowerCase().replace(/[.,;]+$/,"");
+  return "";
+}
+function addressOf(v){
+  if(!v) return "";
+  var m = v.match(/<([^>]+)>/);
+  return (m?m[1]:v).trim();
+}
+function displayName(v){
+  if(!v) return "";
+  var m = v.match(/^\s*"?([^"<]*?)"?\s*</);
+  return m ? m[1].trim() : "";
+}
+function orgDomain(d){
+  if(!d) return "";
+  var parts = d.split(".");
+  if (parts.length <= 2) return d;
+  var twoLevel = ["co.in","co.uk","com.au","gov.in","ac.in","net.in","org.in","co.jp","com.br"];
+  var last2 = parts.slice(-2).join(".");
+  if (twoLevel.indexOf(last2) !== -1 && parts.length >= 3) return parts.slice(-3).join(".");
+  return last2;
+}
+function lev(a,b){
+  if (a===b) return 0;
+  var m=a.length,n=b.length,d=[],i,j;
+  if(!m) return n; if(!n) return m;
+  for(i=0;i<=m;i++){d[i]=[i];}
+  for(j=0;j<=n;j++){d[0][j]=j;}
+  for(i=1;i<=m;i++) for(j=1;j<=n;j++)
+    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[m][n];
+}
+
+function parseAuthResults(values){
+  var res = {spf:null, dkim:[], dmarc:null, dmarcFrom:"", authserv:"", raw:values};
+  values.forEach(function(v){
+    if(!res.authserv){ var a = v.match(/^\s*([A-Za-z0-9.\-]+)\s*;/); if(a) res.authserv=a[1]; }
+    var segs = v.split(";");
+    segs.forEach(function(seg){
+      var kv = seg.match(/^\s*([a-z]+)\s*=\s*([a-z]+)/i);
+      if (!kv) return;
+      var method = kv[1].toLowerCase(), result = kv[2].toLowerCase();
+      var d = seg.match(/header\.d\s*=\s*([^\s;]+)/i);
+      var mf = seg.match(/smtp\.mailfrom\s*=\s*([^\s;]+)/i);
+      var hf = seg.match(/header\.from\s*=\s*([^\s;]+)/i);
+      if (method === "spf" && !res.spf) res.spf = {result:result, mailfrom:(mf?mf[1]:"")};
+      else if (method === "dkim") res.dkim.push({result:result, domain:(d?d[1]:"").toLowerCase()});
+      else if (method === "dmarc" && !res.dmarc){ res.dmarc = {result:result, from:(hf?hf[1].toLowerCase():"")}; res.dmarcFrom = res.dmarc.from; }
+    });
+  });
+  return res;
+}
+
+function analyse(text){
+  var h = parseHeaders(text);
+  if (!h.length) return null;
+  var from = first(h,"from"), replyTo = first(h,"reply-to"), retPath = first(h,"return-path");
+  var subject = first(h,"subject"), date = first(h,"date"), msgid = first(h,"message-id");
+  var fromAddr = addressOf(from), fromDom = domainOf(fromAddr), fromName = displayName(from);
+  var replyDom = domainOf(addressOf(replyTo)), retDom = domainOf(addressOf(retPath));
+  var auth = parseAuthResults(all(h,"authentication-results"));
+  var received = all(h,"received");
+  var findings = [], score = 0;
+
+  function add(sev,title,detail,pts){ findings.push({sev:sev,title:title,detail:detail}); score += pts; }
+
+  // 1. what was authenticated
+  var dkimAligned = false, spfAligned = false;
+  auth.dkim.forEach(function(d){
+    if (d.result==="pass" && d.domain && fromDom &&
+        (d.domain===fromDom || orgDomain(d.domain)===orgDomain(fromDom))) dkimAligned = true;
+  });
+  if (auth.spf && auth.spf.result==="pass" && fromDom){
+    var sm = domainOf(auth.spf.mailfrom);
+    if (sm && (sm===fromDom || orgDomain(sm)===orgDomain(fromDom))) spfAligned = true;
+  }
+  var aligned = dkimAligned || spfAligned;
+  var dmarcPass = auth.dmarc && auth.dmarc.result==="pass";
+  var dmarcFail = auth.dmarc && (auth.dmarc.result==="fail" || auth.dmarc.result==="quarantine" || auth.dmarc.result==="reject");
+
+  if (dmarcFail){
+    add("high","DMARC failed for the visible sender",
+      "Your server's own verdict is dmarc=" + auth.dmarc.result + " for header.from=" + (auth.dmarc.from || fromDom) +
+      ". The message claims to be " + (fromDom || "this sender") + " and that claim was tested and rejected.", 45);
+  } else if (auth.dmarc && auth.dmarc.result==="none"){
+    add("med","No DMARC policy to test this sender",
+      "dmarc=none means the domain publishes no policy, so nothing verified that this message really came from " + (fromDom||"it") +
+      ". Absence of a failure here is not evidence of authenticity.", 12);
+  } else if (auth.dmarc && auth.dmarc.result==="pass" && !aligned){
+    add("med","DMARC passed for a different domain than the one displayed",
+      "DMARC passed, but the authenticated identity is not aligned with the visible From domain. Read the two domains side by side below.", 15);
+  }
+
+  if (auth.dkim.length===0 && !dmarcFail){
+    add("low","No DKIM signature in these headers",
+      "Nothing here is cryptographically signed by the sending domain. Either the signature was stripped in transit or the sender never signed.", 8);
+  }
+
+  // 2. display name brand spoof
+  var nameLc = (fromName+" "+subject).toLowerCase();
+  var brandHit = null;
+  BRANDS.forEach(function(b){
+    b.keys.forEach(function(k){
+      if (!brandHit && nameLc.indexOf(k) !== -1) brandHit = b;
+    });
+  });
+  if (brandHit){
+    var legit = brandHit.domains.some(function(d){
+      return fromDom === d || orgDomain(fromDom) === orgDomain(d);
+    });
+    if (!legit){
+      add("high","Brand name in the display name, brand domain not in the From address",
+        "The message presents itself as " + brandHit.name + " (\"" + fromName + "\") but is sent from " + (fromDom||"an unparseable address") +
+        ", which is not one of the domains " + brandHit.name + " actually sends from. This is the most common phishing pattern in India: the name is trusted, the domain is not.", 30);
+    }
+  }
+
+  // 3. lookalike domain
+  var LEGIT = {};
+  BRANDS.forEach(function(b){ b.domains.forEach(function(d){ LEGIT[d]=1; }); });
+  var look = [];
+  var isLegitSender = !!LEGIT[fromDom];
+  if (/^xn--/i.test(fromDom) || fromDom.indexOf(".xn--")!==-1) look.push("punycode");
+  if (!isLegitSender) BRANDS.forEach(function(b){
+    b.domains.forEach(function(d){
+      if (!fromDom || fromDom===d) return;
+      var core = d.split(".")[0];
+      var fcore = fromDom.split(".")[0];
+      if (lev(fcore, core) === 1) look.push("one character from " + d);
+      if (fromDom.indexOf(core)===0 && fromDom!==d) look.push("starts with " + core + " but is not " + d);
+    });
+  });
+  var uniqLook = look.filter(function(v,i){return look.indexOf(v)===i && v.indexOf("starts with")!==0;}).slice(0,2);
+  if (!uniqLook.length && look.length) uniqLook = look.slice(0,1);
+  if (uniqLook.length){
+    add("high","Domain is a lookalike of a known brand",
+      "From domain " + fromDom + " — " + uniqLook.join("; ") + ". A pass from a lookalike domain is still a pass; DMARC authenticates the impostor's own domain, not the brand.", 30);
+  }
+
+  // 4. reply-to divergence
+  if (replyDom && fromDom && orgDomain(replyDom)!==orgDomain(fromDom)){
+    add("high","Replies would go to a different domain",
+      "From " + fromDom + ", but Reply-To " + replyDom + ". In a genuine bank or vendor mail these are the same organisation. Here the conversation would be redirected to a domain the sender does not own.", 22);
+  }
+
+  // 5. return-path divergence
+  if (retDom && fromDom && orgDomain(retDom)!==orgDomain(fromDom)){
+    add("med","Envelope sender does not match the visible sender",
+      "Return-Path " + retDom + " versus From " + fromDom + ". Bulk mail legitimately uses a separate bounce domain, so on its own this is a signal, not proof. Combined with a failed DMARC it is the classic spoof shape.", 10);
+  }
+
+  // 6. received chain
+  var hops = received.map(function(v){
+    var from = (v.match(/from\s+([^\s(]+)/i)||[])[1] || "";
+    var ip = (v.match(/\[([0-9a-f.:]+)\]/i)||[])[1] || "";
+    var by = (v.match(/by\s+([^\s;]+)/i)||[])[1] || "";
+    var t = (v.match(/;\s*(.+)$/)||[])[1] || "";
+    return {from:from, ip:ip, by:by, when:t};
+  });
+  if (hops.length === 0){
+    add("med","No Received headers",
+      "A message that travelled through a real mail system carries a Received chain. Its absence usually means the headers were pasted together rather than generated by a server.", 18);
+  } else {
+    var dates = hops.map(function(x){ var d=new Date(x.when); return isNaN(d)?null:d; }).filter(Boolean);
+    if (dates.length >= 2){
+      var span = Math.abs(dates[0]-dates[dates.length-1])/60000;
+      if (span > 720) add("med","Large delay inside the delivery chain",
+        "The Received timestamps span about " + Math.round(span/60) + " hours. Real delivery is usually seconds to minutes; long gaps suggest store-and-forward retries or fabricated headers.", 8);
+    }
+    if (hops.length > 6) add("low","Unusually long delivery chain",
+      hops.length + " hops before your inbox. Legitimate mail from a bank usually takes two or three.", 5);
+    var dH = new Date(date);
+    if (!isNaN(dH) && dates.length){
+      var skew = Math.abs(dH - dates[dates.length-1])/3600000;
+      if (skew > 24) add("med","Date header disagrees with the delivery chain",
+        "The Date header is about " + Math.round(skew) + " hours away from the first recorded receipt. Backdated mail is a common trick to push a message down the inbox or past a filter.", 8);
+    }
+  }
+
+  if (!findings.length){
+    add("low","No spoofing signal in these headers",
+      "The visible sender is aligned with the identity that passed, the domains agree, and the delivery chain looks ordinary. That is not a guarantee of safe content — it says the sender is who it claims to be.", 0);
+  }
+
+  findings.sort(function(a,b){ var w={high:3,med:2,low:1}; return w[b.sev]-w[a.sev]; });
+  score = Math.min(100, score);
+  var band = score>=60 ? {cls:"high", label:"Likely spoofed"} :
+             score>=25 ? {cls:"med", label:"Suspicious — do not act on the content"} :
+                         {cls:"low", label:"No spoofing signal found"};
+
+  return {headers:h, from:from, fromAddr:fromAddr, fromDom:fromDom, fromName:fromName,
+    replyTo:replyTo, replyDom:replyDom, retPath:retPath, retDom:retDom, subject:subject,
+    auth:auth, hops:hops, findings:findings, score:score, band:band,
+    aligned:aligned, dkimAligned:dkimAligned, spfAligned:spfAligned, dmarcPass:dmarcPass};
+}
+
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
+
+function render(r){
+  var out = document.getElementById("out");
+  if (!r){ out.innerHTML = '<p class="sub">No headers found in that text. Paste the block that starts with Return-Path, Received or Authentication-Results.</p>'; return; }
+  var authedDomains = [];
+  r.auth.dkim.forEach(function(d){ if(d.result==="pass" && d.domain) authedDomains.push(d.domain+" (DKIM)"); });
+  if (r.auth.spf && r.auth.spf.result==="pass" && domainOf(r.auth.spf.mailfrom)) authedDomains.push(domainOf(r.auth.spf.mailfrom)+" (SPF)");
+  if (r.auth.dmarc && r.auth.dmarc.from) authedDomains.push(r.auth.dmarc.from+" (DMARC header.from)");
+  if (!authedDomains.length) authedDomains.push("nothing passed");
+
+  var html = '';
+  html += '<div class="verdict '+r.band.cls+'">';
+  html += '<div class="score">Risk ' + r.score + ' / 100</div>';
+  html += '<p class="band">' + esc(r.band.label) + '</p>';
+  html += '<p class="reason">' + esc(r.findings[0].title) + '. ' + esc(r.findings[0].detail) + '</p>';
+  html += '</div>';
+
+  html += '<div class="compare">';
+  html += '<div><div class="k">The sender you see</div><div class="v">' + esc(r.fromName || "(no display name)") + '<br>' + esc(r.fromAddr || "(unparseable From)") + '</div></div>';
+  html += '<div><div class="k">The identity that was actually authenticated</div><div class="v">' + esc(authedDomains.join("\n")) + '</div></div>';
+  html += '</div>';
+
+  html += '<h2>Findings</h2><ul class="findings">';
+  r.findings.forEach(function(f){
+    html += '<li><span class="chip '+f.sev+'">'+f.sev+'</span><span class="ftitle">'+esc(f.title)+'</span>'+
+            '<div class="fdetail">'+esc(f.detail)+'</div></li>';
+  });
+  html += '</ul>';
+
+  html += '<h2>Delivery chain</h2>';
+  if (r.hops.length){
+    html += '<ul class="hops">';
+    r.hops.forEach(function(h,i){
+      html += '<li><strong>'+esc(h.from||"(unnamed)")+'</strong> '+esc(h.ip?("["+h.ip+"]"):"")+
+              (h.by?(' → '+esc(h.by)):'')+'<div class="t">'+esc(h.when)+'</div></li>';
+    });
+    html += '</ul>';
+  } else { html += '<p class="sub">No Received headers present.</p>'; }
+
+  html += '<h2>Parsed headers</h2><table><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>';
+  var show = ["from","reply-to","return-path","subject","date","message-id","authentication-results","received"];
+  r.headers.forEach(function(h){
+    if (show.indexOf(h.name)===-1) return;
+    html += '<tr><td>'+esc(h.raw)+'</td><td class="mono">'+esc(h.value)+'</td></tr>';
+  });
+  html += '</tbody></table>';
+  out.innerHTML = html;
+}
+
+document.getElementById("go").addEventListener("click", function(){
+  render(analyse(document.getElementById("raw").value));
+});
+document.getElementById("clear").addEventListener("click", function(){
+  document.getElementById("raw").value = ""; document.getElementById("out").innerHTML = "";
+});
+Array.prototype.forEach.call(document.querySelectorAll("[data-sample]"), function(b){
+  b.addEventListener("click", function(){
+    document.getElementById("raw").value = SAMPLES[b.getAttribute("data-sample")];
+    render(analyse(document.getElementById("raw").value));
+  });
+});
+window.__autopsy = analyse; window.__samples = SAMPLES;
+// shareable links: #spoof, #lookalike, #clean load that sample on open
+(function(){
+  var key = (location.hash||"").replace("#","").toLowerCase();
+  if (SAMPLES[key]) {
+    document.getElementById("raw").value = SAMPLES[key];
+    render(analyse(SAMPLES[key]));
+  }
+})();
+
+})();
+</script>
+</body>
+</html>
